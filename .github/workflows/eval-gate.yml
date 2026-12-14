@@ -1,0 +1,26 @@
+# Exercise 7.3 — quality gate: chặn merge nếu accuracy < 85% hoặc có regression so với baseline.
+# run_eval.py thoát với exit code 1 khi gate fail -> step fail -> job fail.
+# Đặt job "eval-gate" làm required status check trong branch protection của main.
+name: eval-gate
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  eval-gate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: 06-lab-complete/benchmark-observability/develop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -r requirements.txt
+      - name: Start agent v2
+        run: |
+          AGENT_VERSION=v2 PORT=8002 MOCK_ERROR_RATE=0 python app.py &
+          for i in $(seq 1 50); do curl -sf http://localhost:8002/health && break; sleep 0.2; done
+      - name: Eval + quality gate
+        run: python eval/run_eval.py --url http://localhost:8002 --min-accuracy 0.85 --baseline ../../../reports/eval_v2.json --out reports/eval_ci.json
